@@ -1,0 +1,119 @@
+name: Build APK
+on: [push, workflow_dispatch]
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Create project
+        run: |
+          mkdir -p app/src/main/java/ua/work/lists app/src/main/assets
+          cat > settings.gradle <<'END'
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositories { google(); mavenCentral() } }
+          include ':app'
+          END
+          cat > app/build.gradle <<'END'
+          plugins { id 'com.android.application' version '8.5.2' }
+          android {
+            namespace 'ua.work.lists'
+            compileSdk 34
+            defaultConfig { applicationId 'ua.work.lists'; minSdk 24; targetSdk 34; versionCode 1; versionName '1.0' }
+          }
+          END
+          cat > app/src/main/AndroidManifest.xml <<'END'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+            <application android:label="Рабочие списки" android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar">
+              <activity android:name=".MainActivity" android:exported="true" android:windowSoftInputMode="adjustResize">
+                <intent-filter>
+                  <action android:name="android.intent.action.MAIN"/>
+                  <category android:name="android.intent.category.LAUNCHER"/>
+                </intent-filter>
+              </activity>
+            </application>
+          </manifest>
+          END
+          cat > app/src/main/java/ua/work/lists/MainActivity.java <<'END'
+          package ua.work.lists;
+          import android.app.Activity;
+          import android.os.Bundle;
+          import android.webkit.WebView;
+          public class MainActivity extends Activity {
+            @Override protected void onCreate(Bundle b) {
+              super.onCreate(b);
+              WebView w = new WebView(this);
+              w.getSettings().setJavaScriptEnabled(true);
+              w.getSettings().setDomStorageEnabled(true);
+              w.loadUrl("file:///android_asset/index.html");
+              setContentView(w);
+            }
+          }
+          END
+          cat > app/src/main/assets/index.html <<'END'
+          <!doctype html>
+          <meta charset="utf-8">
+          <meta name="viewport" content="width=device-width,initial-scale=1">
+          <style>
+            body{margin:0;font:18px sans-serif;background:#eef2f3;color:#17252a}
+            nav{display:flex;position:sticky;top:0;background:#17494d}
+            nav button{flex:1;padding:18px;background:none;color:#b9d3d4;border-bottom:4px solid transparent}
+            nav button.on{color:#fff;border-color:#ffc23d}
+            button{border:0;font:inherit}
+            form{display:flex;gap:8px;padding:12px}
+            input[type=text]{flex:1;min-width:0;font:inherit;padding:12px;border:1px solid #9ab;border-radius:8px}
+            #add{background:#17494d;color:#fff;border-radius:8px;padding:0 20px}
+            li{display:flex;align-items:center;gap:12px;padding:14px;background:#fff;border-bottom:1px solid #dde}
+            ul{list-style:none;margin:0;padding:0}
+            li span{flex:1;overflow-wrap:anywhere}
+            li.done span{text-decoration:line-through;color:#789}
+            li input{width:24px;height:24px}
+            li button{background:none;color:#a33;padding:4px 8px}
+            p{text-align:center;color:#567}
+          </style>
+          <nav><button id="t0">Задачи</button><button id="t1">Покупки</button></nav>
+          <form id="f"><input type="text" id="text" autocomplete="off"><button id="add">Добавить</button></form>
+          <ul id="list"></ul><p id="empty">Список пуст. Добавьте первую запись.</p>
+          <script>
+            const $ = id => document.getElementById(id);
+            let data = JSON.parse(localStorage.getItem('lists') || '[[],[]]'), tab = 0;
+            function draw() {
+              localStorage.setItem('lists', JSON.stringify(data));
+              [0, 1].forEach(i => $('t' + i).className = i === tab ? 'on' : '');
+              $('text').placeholder = tab ? 'Что купить' : 'Что сделать';
+              $('empty').hidden = data[tab].length > 0;
+              $('list').replaceChildren(...data[tab].map((item, i) => {
+                const li = document.createElement('li'), box = document.createElement('input'),
+                      name = document.createElement('span'), del = document.createElement('button');
+                li.className = item.done ? 'done' : '';
+                box.type = 'checkbox'; box.checked = item.done;
+                box.onchange = () => { item.done = box.checked; draw(); };
+                name.textContent = item.text;
+                del.textContent = 'Удалить';
+                del.onclick = () => { data[tab].splice(i, 1); draw(); };
+                li.append(box, name, del);
+                return li;
+              }));
+            }
+            [0, 1].forEach(i => $('t' + i).onclick = () => { tab = i; draw(); });
+            $('f').onsubmit = e => {
+              e.preventDefault();
+              const text = $('text').value.trim();
+              if (text) data[tab].push({ text, done: false });
+              $('text').value = '';
+              draw();
+            };
+            draw();
+          </script>
+          END
+      - name: Build
+        run: gradle assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: work-lists-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
