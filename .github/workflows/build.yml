@@ -67,6 +67,9 @@ jobs:
             button{border:0;font:inherit}
             form{display:flex;gap:8px;padding:12px}
             input[type=text]{flex:1;min-width:0;font:inherit;padding:12px;border:1px solid #9ab;border-radius:8px}
+            #sites[hidden]{display:none}
+            select{max-width:50%;font:inherit;padding:10px}
+            #addsite{background:#ffc23d;border-radius:8px;padding:0 18px}
             #add{background:#17494d;color:#fff;border-radius:8px;padding:0 20px}
             li{display:flex;align-items:center;gap:12px;padding:14px;background:#fff;border-bottom:1px solid #dde}
             ul{list-style:none;margin:0;padding:0}
@@ -77,17 +80,23 @@ jobs:
             p{text-align:center;color:#567}
           </style>
           <nav><button id="t0">Задачи</button><button id="t1">Покупки</button></nav>
+          <form id="sites"><select id="site"></select><input type="text" id="newsite" placeholder="Новый объект"><button id="addsite">+</button></form>
           <form id="f"><input type="text" id="text" autocomplete="off"><button id="add">Добавить</button></form>
           <ul id="list"></ul><p id="empty">Список пуст. Добавьте первую запись.</p>
           <script>
             const $ = id => document.getElementById(id);
             let data = JSON.parse(localStorage.getItem('lists') || '[[],[]]'), tab = 0;
+            let sites = JSON.parse(localStorage.getItem('sites') || '["Общее"]'), site = 0;
             function draw() {
               localStorage.setItem('lists', JSON.stringify(data));
               [0, 1].forEach(i => $('t' + i).className = i === tab ? 'on' : '');
               $('text').placeholder = tab ? 'Что купить' : 'Что сделать';
-              $('empty').hidden = data[tab].length > 0;
-              $('list').replaceChildren(...data[tab].map((item, i) => {
+              $('sites').hidden = tab !== 1;
+              $('site').replaceChildren(...sites.map((n, i) => new Option(n, i)));
+              $('site').value = site;
+              const visible = x => tab === 0 || (x.site || 0) === site;
+              $('empty').hidden = data[tab].some(visible);
+              $('list').replaceChildren(...data[tab].filter(visible).map(item => {
                 const li = document.createElement('li'), box = document.createElement('input'),
                       name = document.createElement('span'), del = document.createElement('button');
                 li.className = item.done ? 'done' : '';
@@ -95,7 +104,7 @@ jobs:
                 box.onchange = () => { item.done = box.checked; draw(); };
                 name.textContent = item.text;
                 del.textContent = 'Удалить';
-                del.onclick = () => { data[tab].splice(i, 1); draw(); };
+                del.onclick = () => { data[tab].splice(data[tab].indexOf(item), 1); draw(); };
                 li.append(box, name, del);
                 return li;
               }));
@@ -104,8 +113,18 @@ jobs:
             $('f').onsubmit = e => {
               e.preventDefault();
               const text = $('text').value.trim();
-              if (text) data[tab].push({ text, done: false });
+              if (text) data[tab].push({ text, done: false, site });
               $('text').value = '';
+              draw();
+            };
+            $('site').onchange = () => { site = +$('site').value; draw(); };
+            $('sites').onsubmit = e => {
+              e.preventDefault();
+              const n = $('newsite').value.trim();
+              if (!n) return;
+              site = sites.push(n) - 1;
+              localStorage.setItem('sites', JSON.stringify(sites));
+              $('newsite').value = '';
               draw();
             };
             draw();
