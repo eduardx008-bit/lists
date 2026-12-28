@@ -74,7 +74,8 @@ jobs:
             li{display:flex;align-items:center;gap:12px;padding:14px;background:#fff;border-bottom:1px solid #dde}
             ul{list-style:none;margin:0;padding:0}
             li span{flex:1;overflow-wrap:anywhere}
-            li.done span{text-decoration:line-through;color:#789}
+            li.done span{color:#789}
+            li span b{margin-left:24px;color:#1e9be0}
             li input{width:24px;height:24px}
             li button{background:none;color:#a33;padding:4px 8px}
             p{text-align:center;color:#567}
@@ -102,7 +103,12 @@ jobs:
                 li.className = item.done ? 'done' : '';
                 box.type = 'checkbox'; box.checked = item.done;
                 box.onchange = () => { item.done = box.checked; draw(); };
-                name.textContent = item.text;
+                if (item.done) {
+                  const old = document.createElement('s'), mark = document.createElement('b');
+                  old.textContent = item.text;
+                  mark.textContent = 'Выполнено';
+                  name.append(old, mark);
+                } else name.textContent = item.text;
                 del.textContent = 'Удалить';
                 del.onclick = () => { data[tab].splice(data[tab].indexOf(item), 1); draw(); };
                 li.append(box, name, del);
